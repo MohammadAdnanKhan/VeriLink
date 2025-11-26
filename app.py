@@ -137,39 +137,80 @@ def score(user, scraped):
 
     return best
 
-app = Flask(__name__)
+# app = Flask(__name__)
 
-@app.route("/")
+# @app.route("/")
+# def home():
+#     return jsonify({"status":"ok"})
+
+# @app.route("/validate", methods=["POST"])
+# def api():
+
+#     url = request.form.get("link")
+#     file = request.files.get("certificate")
+
+#     if not url or not file:
+#         return jsonify({"error":"link & certificate required"}),400
+
+#     suffix = os.path.splitext(file.filename)[1]
+#     user_tmp = tempfile.mktemp(suffix=suffix)
+#     file.save(user_tmp)
+
+#     if suffix.lower() == ".pdf":
+#         user_tmp = pdf_to_image(user_tmp)
+
+#     scraped, folder = scrape(url)
+
+#     best = score(user_tmp, scraped)
+
+#     shutil.rmtree(folder, ignore_errors=True)
+#     os.remove(user_tmp)
+
+#     return jsonify({
+#         "match": best >= 0.97,
+#         "score": best
+#     })
+
+# if __name__ == "__main__":
+#     app.run(host="0.0.0.0", port=2500, debug=True)
+
+import os
+import shutil
+import tempfile
+from fastapi import FastAPI, Form, File, UploadFile, HTTPException
+from fastapi.responses import JSONResponse
+
+app = FastAPI()
+
+@app.get("/")
 def home():
-    return jsonify({"status":"ok"})
+    return {"status": "ok"}
 
-@app.route("/validate", methods=["POST"])
-def api():
 
-    url = request.form.get("link")
-    file = request.files.get("certificate")
+@app.post("/validate")
+async def validate(
+    link: str = Form(...),
+    certificate: UploadFile = File(...)
+):
+    if not link or not certificate:
+        raise HTTPException(status_code=400, detail="link & certificate required")
 
-    if not url or not file:
-        return jsonify({"error":"link & certificate required"}),400
-
-    suffix = os.path.splitext(file.filename)[1]
+    suffix = os.path.splitext(certificate.filename)[1]
     user_tmp = tempfile.mktemp(suffix=suffix)
-    file.save(user_tmp)
+
+    with open(user_tmp, "wb") as f:
+        f.write(await certificate.read())
 
     if suffix.lower() == ".pdf":
         user_tmp = pdf_to_image(user_tmp)
 
-    scraped, folder = scrape(url)
-
+    scraped, folder = scrape(link)
     best = score(user_tmp, scraped)
 
     shutil.rmtree(folder, ignore_errors=True)
     os.remove(user_tmp)
 
-    return jsonify({
+    return {
         "match": best >= 0.97,
         "score": best
-    })
-
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=2500, debug=True)
+    }
